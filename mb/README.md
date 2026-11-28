@@ -191,6 +191,49 @@ The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 af
   otherwise upstream's way is taken for that one.
 - The profile leaves it off for now; switch it on per run until it has been through recorded play.
 
+**4. Told as lasting beliefs, evidence is lost before it is counted** (`python3 mb/measure_against.py`,
+`python3 mb/measure_cases.py`; upstream's sizes and the profile give the same; 2026-11-28).
+
+- **The same five statements in every order.** A candidate shares one property with a source and differs
+  in another; the source has a property p. Counting both, the candidate's likeness to the source is
+  (0.50; 0.62) and "the candidate has p" (0.50; 0.28). Of the 120 orders of telling, the likeness counts both
+  in 16 (in 60 only the property for, in 44 only the one against) and the answer on p in none: it is
+  (1.00; 0.40) in 100 orders, (0.00; 0.40) in 16 and (0.93; 0.38) in 4. With both properties for (`--both-for`):
+  none and none.
+- **Cases.** N makers with a property and N standing by without it, then a new one. Told as lasting
+  beliefs, the rule learned stands after 5 cases where one case puts it, after 10 where two would, after 20
+  where five would, after 40 where twelve would. Told as events in time (`--events`), every case is
+  counted: the rule's evidence after 1, 2, 5, 10, 20, 40 cases is that of 1, 2, 5.1, 10.3, 20.7, 41.4.
+- **Why,** read from traces (`*volume=100`):
+  1. **One belief a concept** (`Concept.belief`, "the highest confident eternal belief"). What the reasoner
+     derives about a statement is revised into the same belief as what it was told, and the belief's stamp
+     then holds the evidence of both. After one case it predicts from "m2 has a gun" that m2 is a maker.
+     When it is then told so, telling and prediction become one belief, and that belief can no longer be
+     paired with "m2 has a gun" as a second case: the two now share evidence. So a prediction that comes
+     true keeps the case from being counted. For events ONA keeps the two apart (`predicted_belief` beside
+     `belief_spike`), which is why the same cases told as events are all counted.
+  2. **At most 80 related concepts** are matched with a selected event (`BELIEF_CONCEPT_MATCH_TARGET`), and
+     derived compounds fill them (finding 2's flood), so the one concept that matters may not be reached.
+  3. **The more confident conclusion stays.** A lasting conclusion with less confidence than the belief its
+     concept holds is dropped before it is worked on (`Memory_addCyclingEvent`: "more radical than
+     OpenNARS"), and of two that share evidence the more confident is kept
+     (`Inference_RevisionAndChoice`). A conclusion from all the evidence can be the less confident one:
+     (0.50; 0.28) from both properties against (1.00; 0.40) from one. It never replaces the other.
+- **An experiment, not in the fork** (`mb/experiments/told-slot.diff`, a dozen lines of code): a second
+  belief a concept that holds what was told and nothing derived, taken as the premise where the merged
+  belief shares evidence with the event; and the limit of 80 lifted. With it the likeness counts both properties in 120 of
+  120 orders, for-and-against and both-for alike, and every case is counted (the rule after 2, 5, 10 and 20
+  cases: confidence 0.62, 0.80, 0.89, 0.94, which is what NAL's functions give). The answer on p with one
+  property for and one against still counts both in none of 120 orders: that is point 3, and it is NAL's own
+  choice rule (the higher confidence wins), not a matter of this implementation. What it cost: some
+  questions had no answer within the cycles given, and 40 cases answered nothing at all.
+- **Also seen:** the pass that applies lasting implications in `Decision_Anticipate` does not check for
+  shared evidence (the check is commented out where `resulteternal` is revised into the concept's belief).
+  It derived `<{c} --> {c}>` at frequency 0.07, from a stamp that holds the same inputs twice.
+
+What it means for Maid Brain is in the maidbrain repository,
+`planner/research-2026-11-28-what-holds-nars-back.md`.
+
 ## What comes next (proposed order)
 
 1. Done: evidence against a rule only when its anticipation has failed (`*anticipationfailureconfidence`).
@@ -211,6 +254,10 @@ The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 af
 4. Held until recorded play shows what matters: questions deriving questions, the reasoner's state in one
    structure (several reasoners in one process), saving and loading, reclaiming names, and a store for
    implications that takes memory only for what is used.
+
+5. From finding 4, none of it decided: for lasting beliefs, what was told kept apart from what was derived
+   (as ONA does for events); the number of related concepts matched; the missing check for shared evidence
+   in `Decision_Anticipate`. The experiment's patch is the starting point, not the design.
 
 The comparison of ONA with the NAL of P. Wang's book is in the maidbrain repository,
 `planner/ona-against-nal-2e.md`.
