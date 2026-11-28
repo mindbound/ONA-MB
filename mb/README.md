@@ -231,6 +231,16 @@ The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 af
   shared evidence (the check is commented out where `resulteternal` is revised into the concept's belief).
   It derived `<{c} --> {c}>` at frequency 0.07, from a stamp that holds the same inputs twice.
 
+- **Set beside OpenNARS 3 and OpenNARS 4** (`python3 mb/compare_opennars.py`, 2026-11-28; how each is
+  built and run is at the top of that file). OpenNARS 3 keeps a table of beliefs a concept and does not
+  have this loss: the likeness counts both properties in 113 of 120 orders (one for, one against) and 98 of
+  120 (both for), and of 1, 2, 5, 10, 20, 40 cases told as lasting beliefs it counts 1.0, 2.0, 4.9, 10.0,
+  19.3, 39.9. So points 1 and 2 are ONA's own. Point 3 is not: OpenNARS 3 first answers "c has p" from all
+  the evidence in 51 of 120 orders and by 3,000 cycles has replaced that answer with a more confident one
+  from part of it in all 120. And it pays for its table: asked about a new case after 20 or 40 cases it
+  gave no answer in 3,000 cycles, where ONA answers at once. OpenNARS 4 (a pre-alpha) could not be judged:
+  its default engine raised errors and left most questions open.
+
 What it means for Maid Brain is in the maidbrain repository,
 `planner/research-2026-11-28-what-holds-nars-back.md`.
 
@@ -258,6 +268,10 @@ What it means for Maid Brain is in the maidbrain repository,
 5. From finding 4, none of it decided: for lasting beliefs, what was told kept apart from what was derived
    (as ONA does for events); the number of related concepts matched; the missing check for shared evidence
    in `Decision_Anticipate`. The experiment's patch is the starting point, not the design.
+   The lead (2026-11-28): lasting beliefs may be wanted in the long run, and that is to be arrived at or
+   refuted by experiment, not decided beforehand. Until an experiment asks for them the fork is not changed
+   for them. ONA is tried first the way it is built to be used: one reasoner a run, perceptions as events
+   (maidbrain, `planner/nal-cases-plan.md`).
 
 The comparison of ONA with the NAL of P. Wang's book is in the maidbrain repository,
 `planner/ona-against-nal-2e.md`.
