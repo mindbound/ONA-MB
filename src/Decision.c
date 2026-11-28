@@ -623,15 +623,37 @@ Decision Decision_BestCandidate(Concept *goalconcept, Event *goal, long currentT
     return decision;
 }
 
-//Whether Variable_Unify(general, specific) fails for certain:
-//a constant of the general term has to be at the same place in the specific one.
-//(Variable_Unify finds that out too, but only after setting up a substitution of some kilobytes.)
-static bool Decision_ConstantsDiffer(Term *general, Term *specific)
+//The constants of a term with their places, the last first (they tell terms apart best)
+typedef struct
 {
-    for(int i=0; i<COMPOUND_TERM_SIZE_MAX; i++)
+    int amount;
+    int place[COMPOUND_TERM_SIZE_MAX];
+    Atom atom[COMPOUND_TERM_SIZE_MAX];
+} TermConstants;
+
+static void Decision_ConstantsOf(Term *term, TermConstants *constants)
+{
+    constants->amount = 0;
+    for(int i=COMPOUND_TERM_SIZE_MAX-1; i>=0; i--)
     {
-        Atom general_atom = general->atoms[i];
-        if(general_atom && general_atom != specific->atoms[i] && !Variable_isVariable(general_atom))
+        Atom atom = term->atoms[i];
+        if(atom && !Variable_isVariable(atom))
+        {
+            constants->place[constants->amount] = i;
+            constants->atom[constants->amount] = atom;
+            constants->amount++;
+        }
+    }
+}
+
+//Whether Variable_Unify(general, specific) fails for certain, given the constants of the general term:
+//each of them has to be at the same place in the specific one.
+//(Variable_Unify finds that out too, but only after setting up a substitution of some kilobytes.)
+static bool Decision_ConstantsDiffer(TermConstants *constants, Term *specific)
+{
+    for(int i=0; i<constants->amount; i++)
+    {
+        if(specific->atoms[constants->place[i]] != constants->atom[i])
         {
             return true;
         }
@@ -642,10 +664,16 @@ static bool Decision_ConstantsDiffer(Term *general, Term *specific)
 void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long currentTime)
 {
     assert(operationID >= 0 && operationID <= OPERATIONS_MAX, "Wrong operation id, did you inject an event manually?");
+    //For the declarative pass: the places in concepts.items of the concepts an implication can be applied to now.
+    //Most can't (their belief is not a recent one), so the loop over the concepts below goes through these only.
+    //The list is made again whenever something was derived, since that changes beliefs and may move concepts.
+    int fresh[CONCEPTS_MAX];
+    int freshAmount = 0;
+    bool freshValid = false;
     for(int j=0; j<concepts.itemsAmount; j++)
     {
         Concept *postc = concepts.items[j].address;
-        Implication valid_implications[TABLE_SIZE*2] = {0};
+        Implication valid_implications[TABLE_SIZE*2]; //only the first k are read, and those are set below
         int k=0;
         if(!declarative)
         {
@@ -691,15 +719,45 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
             Concept *current_prec = imp.sourceConcept;
             Term ImpPreconWithOp = Term_ExtractSubterm(&imp.term, 1);
             Term ImpPrecon = Narsese_GetPreconditionWithoutOp(&ImpPreconWithOp);
+            TermConstants ImpPreconConstants;
+            Decision_ConstantsOf(&ImpPrecon, &ImpPreconConstants);
             //fputs("TRIED IMPL: ", stdout); Narsese_PrintTerm(&imp.term); puts("");
+            int freshPos = 0;
             for(int u=0; u<concepts.itemsAmount; u++)
             {
+                if(declarative)
+                {
+                    if(!freshValid)
+                    {
+                        freshAmount = 0;
+                        for(int v=0; v<concepts.itemsAmount; v++)
+                        {
+                            Concept *cV = concepts.items[v].address;
+                            if(!(cV->belief.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE && cV->belief_spike.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE)
+                               && !Variable_hasVariable(&cV->term, true, true, true)) //(the second test of the loop below, done once here)
+                            {
+                                fresh[freshAmount++] = v;
+                            }
+                        }
+                        freshValid = true;
+                        freshPos = 0;
+                    }
+                    while(freshPos < freshAmount && fresh[freshPos] < u)
+                    {
+                        freshPos++;
+                    }
+                    if(freshPos >= freshAmount)
+                    {
+                        break; //none of the concepts left can be used
+                    }
+                    u = fresh[freshPos];
+                }
                 Concept *cP = concepts.items[u].address;
                 if(declarative && cP->belief.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE && cP->belief_spike.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE)
                 {
                     continue; //declarative_boost_skip below, found out first: nothing is done for this concept (most concepts, for every implication, in every cycle)
                 }
-                if(Variable_hasVariable(&cP->term, true, true, true))
+                if(!declarative && Variable_hasVariable(&cP->term, true, true, true))
                 {
                     continue;
                 }
@@ -713,7 +771,7 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
                 if(prec_eternal->type != EVENT_TYPE_DELETED || prec_event->type != EVENT_TYPE_DELETED)
                 {
                     //fputs("TRIED PRECON: ", stdout); Narsese_PrintTerm(&cP->belief.term); puts("");
-                    if(Decision_ConstantsDiffer(&ImpPrecon, &prec_eternal->term) && Decision_ConstantsDiffer(&ImpPrecon, &prec_event->term))
+                    if(Decision_ConstantsDiffer(&ImpPreconConstants, &prec_eternal->term) && Decision_ConstantsDiffer(&ImpPreconConstants, &prec_event->term))
                     {
                         if(!declarative) //neither can unify: on as if both had been tried
                         {
@@ -726,6 +784,7 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
                     if(!declarative_boost_skip && (additionalSubstEternal.success || additionalSubstEvent.success))
                     {
                         //fputs("MATCHED PRECON: ", stdout); Narsese_PrintTerm(&cP->belief.term); puts("");
+                        freshValid = false; //what follows may derive something
                         current_prec = cP;
                         if(operationID > 0) //it's a real operation, check if the link's operation is the same
                         {

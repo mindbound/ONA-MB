@@ -53,8 +53,8 @@ Measured (Linux x86-64, gcc 13.3, two cores at 2.3 GHz; peak resident memory; th
 | profile with 10 operations | 65,535 | 10 | 20 | 278 MB | 45.7 s |
 | **the profile** | 65,535 | 2 | 20 | **108 MB** | 44.6 s |
 
-(Times from before the speed-up described below; with it the long example takes 3.5 s with upstream's
-sizes and 1.9 s with the profile.) Two-byte atoms cost about a quarter more time and a third more memory at
+(Times from before the speed-up described below; with it the long example takes 1.7 s with upstream's
+sizes and 0.8 s with the profile.) Two-byte atoms cost about a quarter more time and a third more memory at
 the same sizes. Starting the
 reasoner is also faster when it is smaller (it clears all its memory first): a short run takes 0.1 s with the
 profile and 0.6 s with upstream's sizes.
@@ -95,9 +95,11 @@ What it showed (2026-11-28):
 - **A speed-up with the same output** (`Decision.c`, `Decision_Anticipate`): in every cycle, for every
   rule, the function looked at every concept, checked its term for variables, and only then found out that
   the concept's belief was too old to be used; and it set up two unifications, of some kilobytes each, for
-  concepts that a glance at the constants rules out. Now the age is checked first and the constants before
-  unifying. Nothing else changes: the output of all 57 examples is the same as before, for upstream's sizes
-  and for the profile's. ONA's long example takes 3.5 s instead of 40.5 s; all 57 take 54 s instead of 85 s.
+  concepts that a glance at the constants rules out. Now it goes through the concepts with a recent belief
+  only (a list made once and made again whenever something was derived, so the same pairs are processed in
+  the same order), and compares constants before unifying. Nothing else changes: the output of all 57
+  examples is the same as before, for upstream's sizes and for the profile's. ONA's long example takes 1.7 s
+  instead of 40.5 s; all 57 take 48 s instead of 85 s (with the profile 7 s).
 - **Evidence against a rule only when its anticipation failed** (`Decision.c`, `Decision.h`, `Cycle.c`,
   `Shell.c`, two values in `Config.h`): the runtime setting `*anticipationfailureconfidence=`, off by default.
   See point 3 below.
@@ -117,18 +119,20 @@ one statement and one inference cycle; 400 statements):
 
 | Each property shared by | Before the speed-up | With it | Concepts at the end |
 |---|---|---|---|
-| 1 subject (nothing shared) | 0.2 ms a step | 0.25 ms | 400 |
-| 2 subjects | 45 ms | 1.7 ms | 2,400 |
-| 4 subjects | given up after 100 s | 39 ms | 4,096 (all there are) |
-| 8 subjects | given up after 100 s | 205 ms | 4,096 |
+| 1 subject (nothing shared) | 0.2 ms a step | 0.2 ms | 400 |
+| 2 subjects | 45 ms | 0.4 ms | 2,400 |
+| 4 subjects | given up after 100 s | 2.2 ms | 4,096 (all there are) |
+| 8 subjects | given up after 100 s | 12 ms | 4,096 |
 
 A profiler put 97 % of the time in `Decision_Anticipate`: in every cycle, for every declarative rule, it
-went through **every** concept. The speed-up above makes each of those visits cheap; it does not make them
-fewer. So the time still grows with rules times concepts, and with four or more subjects a property a step
-is still far too slow. Two things remain:
+went through **every** concept. With the speed-up it goes through the concepts with a recent belief only,
+and the time is that of rules times those. (A warning for the next one who profiles this: with link-time
+optimisation the profiler's function names were wrong; the hot call was the test for variables, not
+unification. Count calls before believing a name.) What remains:
 
-- The visits themselves. Only concepts with a fresh belief can match, a handful in a cycle. Going through
-  those alone needs a list that stays right while the function adds beliefs. Not done.
+- With eight subjects a property a step still takes 12 ms: some ten thousand rules against a hundred recent
+  concepts, in every cycle. An index from a constant to the recent concepts that hold it would cut that
+  again. Not done; the flood comes first, since it is what makes the rules and the recent concepts so many.
 - The flood. 400 statements become 2,400 concepts with two subjects a property, and fill all 4,096 with
   four: compounds derived from the shared terms, which also push out what was observed. Two settings of
   `Config.h` (the profile can set them for an experiment) cut the time before the speed-up, but not this:
@@ -191,9 +195,14 @@ The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 af
 
 1. Done: evidence against a rule only when its anticipation has failed (`*anticipationfailureconfidence`).
    To do: run it on recorded play, then decide whether the profile sets it.
-2. `Decision_Anticipate`'s declarative pass over the concepts with a fresh belief only (the first half is
-   done: each visit is cheap now).
-3. The flood of derived compounds: which derivations our kind of input needs. To be judged on recorded play.
+2. Done: `Decision_Anticipate`'s declarative pass goes through the concepts with a recent belief only.
+3. The flood of derived compounds: which derivations our kind of input needs. A first look: 40 statements
+   (ten properties, four subjects each) become 2,040 concepts. Apart from the 40, they are sets of the
+   subjects that share a property (`<{a1 a2} --> [b]>` and sets of sets), conjunctions of the statements
+   (`(<{a1} --> [b]> && <{a2} --> [b]>)`), and inheritance and similarity between the subjects and between
+   them and those sets (`<{a1} --> {a2}>`, `<{a1} <-> {a2}>`). Of these only the similarity between two
+   subjects is what "who made that sound" uses. Next: switches for groups of rules in `NAL.h`, and what each
+   costs in ONA's examples and gives on recorded play.
 4. Held until recorded play shows what matters: questions deriving questions, the reasoner's state in one
    structure (several reasoners in one process), saving and loading, reclaiming names, and a store for
    implications that takes memory only for what is used.
