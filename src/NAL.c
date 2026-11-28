@@ -131,7 +131,7 @@ void NAL_GenerateRuleTable()
 }
 
 static int atomsCounter = 1; //allows to avoid memset
-static int atomsAppeared[ATOMS_MAX] = {0};
+static int atomsAppeared[ATOMS_MAX+1] = {0}; //indexed by the atom itself, 1 to ATOMS_MAX
 static bool NAL_AtomAppearsTwice(Term *conclusionTerm)
 {
     //mandatory part of the filter: (same subject and predicate of implication of equivalence)

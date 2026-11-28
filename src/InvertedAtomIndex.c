@@ -27,11 +27,11 @@
 ConceptChainElement* conceptChainElementStoragePointers[UNIFICATION_DEPTH*CONCEPTS_MAX];
 ConceptChainElement conceptChainElementStorage[UNIFICATION_DEPTH*CONCEPTS_MAX];
 Stack conceptChainElementStack;
-ConceptChainElement *invertedAtomIndex[ATOMS_MAX];
+ConceptChainElement *invertedAtomIndex[ATOMS_MAX+1]; //indexed by the atom itself, 1 to ATOMS_MAX
 
 void InvertedAtomIndex_INIT()
 {
-    for(int i=0; i<ATOMS_MAX; i++)
+    for(int i=0; i<=ATOMS_MAX; i++)
     {
         invertedAtomIndex[i] = NULL;
     }
@@ -120,7 +120,7 @@ void InvertedAtomIndex_RemoveConcept(Term term, Concept *c)
 void InvertedAtomIndex_Print()
 {
     puts("printing inverted atom table content:");
-    for(int i=0; i<ATOMS_MAX; i++)
+    for(int i=0; i<=ATOMS_MAX; i++)
     {
         Atom atom = i; //the atom is directly the value (from 0 to ATOMS_MAX)
         if(Narsese_IsSimpleAtom(atom))

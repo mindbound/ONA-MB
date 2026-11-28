@@ -46,7 +46,7 @@ typedef struct
 extern ConceptChainElement* conceptChainElementStoragePointers[UNIFICATION_DEPTH*CONCEPTS_MAX];
 extern ConceptChainElement conceptChainElementStorage[UNIFICATION_DEPTH*CONCEPTS_MAX];
 extern Stack conceptChainElementStack;
-extern ConceptChainElement *invertedAtomIndex[ATOMS_MAX];
+extern ConceptChainElement *invertedAtomIndex[ATOMS_MAX+1];
 
 //Methods//
 //-------//
