@@ -553,6 +553,22 @@ Decision Decision_BestCandidate(Concept *goalconcept, Event *goal, long currentT
     return decision;
 }
 
+//Whether Variable_Unify(general, specific) fails for certain:
+//a constant of the general term has to be at the same place in the specific one.
+//(Variable_Unify finds that out too, but only after setting up a substitution of some kilobytes.)
+static bool Decision_ConstantsDiffer(Term *general, Term *specific)
+{
+    for(int i=0; i<COMPOUND_TERM_SIZE_MAX; i++)
+    {
+        Atom general_atom = general->atoms[i];
+        if(general_atom && general_atom != specific->atoms[i] && !Variable_isVariable(general_atom))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long currentTime)
 {
     assert(operationID >= 0 && operationID <= OPERATIONS_MAX, "Wrong operation id, did you inject an event manually?");
@@ -609,6 +625,10 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
             for(int u=0; u<concepts.itemsAmount; u++)
             {
                 Concept *cP = concepts.items[u].address;
+                if(declarative && cP->belief.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE && cP->belief_spike.creationTime < currentTime-BELIEF_LAST_USED_TOLERANCE)
+                {
+                    continue; //declarative_boost_skip below, found out first: nothing is done for this concept (most concepts, for every implication, in every cycle)
+                }
                 if(Variable_hasVariable(&cP->term, true, true, true))
                 {
                     continue;
@@ -623,6 +643,14 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
                 if(prec_eternal->type != EVENT_TYPE_DELETED || prec_event->type != EVENT_TYPE_DELETED)
                 {
                     //fputs("TRIED PRECON: ", stdout); Narsese_PrintTerm(&cP->belief.term); puts("");
+                    if(Decision_ConstantsDiffer(&ImpPrecon, &prec_eternal->term) && Decision_ConstantsDiffer(&ImpPrecon, &prec_event->term))
+                    {
+                        if(!declarative) //neither can unify: on as if both had been tried
+                        {
+                            break;
+                        }
+                        continue;
+                    }
                     Substitution additionalSubstEternal = Variable_Unify(&ImpPrecon, &prec_eternal->term);
                     Substitution additionalSubstEvent = Variable_Unify(&ImpPrecon, &prec_event->term);
                     if(!declarative_boost_skip && (additionalSubstEternal.success || additionalSubstEvent.success))

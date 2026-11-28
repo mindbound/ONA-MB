@@ -53,7 +53,9 @@ Measured (Linux x86-64, gcc 13.3, two cores at 2.3 GHz; peak resident memory; th
 | profile with 10 operations | 65,535 | 10 | 20 | 278 MB | 45.7 s |
 | **the profile** | 65,535 | 2 | 20 | **108 MB** | 44.6 s |
 
-Two-byte atoms cost about a quarter more time and a third more memory at the same sizes. Starting the
+(Times from before the speed-up described below; with it the long example takes 3.5 s with upstream's
+sizes and 1.9 s with the profile.) Two-byte atoms cost about a quarter more time and a third more memory at
+the same sizes. Starting the
 reasoner is also faster when it is smaller (it clears all its memory first): a short run takes 0.1 s with the
 profile and 0.6 s with upstream's sizes.
 
@@ -90,6 +92,12 @@ What it showed (2026-11-28):
   (`invertedAtomIndex`, and `atomsAppeared` in `NAL.c`). The last atom read and wrote one element past them.
   With upstream's sizes that is the 255th name; the address sanitizer reports it. Both arrays have
   `ATOMS_MAX + 1` elements now.
+- **A speed-up with the same output** (`Decision.c`, `Decision_Anticipate`): in every cycle, for every
+  rule, the function looked at every concept, checked its term for variables, and only then found out that
+  the concept's belief was too old to be used; and it set up two unifications, of some kilobytes each, for
+  concepts that a glance at the constants rules out. Now the age is checked first and the constants before
+  unifying. Nothing else changes: the output of all 57 examples is the same as before, for upstream's sizes
+  and for the profile's. ONA's long example takes 3.5 s instead of 40.5 s; all 57 take 54 s instead of 85 s.
 - `Config.h`: the profile's include at its end. `ConfigMB.h`: the profile.
 - `main.c`: the `sizes` argument.
 - `mb/`: this file, `check.py`, `measure_steps.py`, `measure_anticipation.py`.
@@ -102,30 +110,31 @@ saved memory would carry them along. Either the side that feeds the reasoner reu
 learns to reclaim them. Not done.
 
 **2. A step gets slow when statements share terms** (`python3 mb/measure_steps.py`, the profile; a step is
-one statement and one inference cycle):
+one statement and one inference cycle; 400 statements):
 
-| 400 statements, each property shared by | Time a step | Concepts at the end |
-|---|---|---|
-| 1 subject (nothing shared) | 0.2 ms | 400 |
-| 2 subjects | 45 ms | 2,400 |
-| 4 subjects | more than 150 ms (given up after 60 s) | |
-
-With upstream's sizes it is the same: 100 statements with four subjects a property take 253 ms a step and
-fill all 4,096 concepts. A profiler puts 97 % of that time in unification inside `Decision_Anticipate`: in
-every cycle, for every concept, it tries every declarative implication against **every** concept. Two
-settings of `Config.h`, which the profile can set for an experiment, show where it comes from:
-
-| Build | 2 subjects | 4 subjects | 8 subjects |
+| Each property shared by | Before the speed-up | With it | Concepts at the end |
 |---|---|---|---|
-| the profile | 45 ms | given up | given up |
-| `-DMB_DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS=false` | 0.3 ms | 0.5 ms | 1.1 ms |
-| `-DMB_SEMANTIC_INFERENCE_NAL_LEVEL=4` | 0.3 ms | 0.7 ms | 1.1 ms |
+| 1 subject (nothing shared) | 0.2 ms a step | 0.25 ms | 400 |
+| 2 subjects | 45 ms | 1.7 ms | 2,400 |
+| 4 subjects | given up after 100 s | 39 ms | 4,096 (all there are) |
+| 8 subjects | given up after 100 s | 205 ms | 4,096 |
 
-Neither is a fix. Of the 101 strict expectations of ONA's examples, 17 fail without the per-cycle pass and
-19 at NAL level 4: the ones that reason with rules. And in both, the concepts still fill up with compounds
-derived from the shared terms (1,600 to 2,400 concepts from 400 statements with two subjects a property;
-4,096, all there are, with four). Maid Brain's observations share terms by nature (many creatures
-at few places), so both the time and the flood of derived concepts have to be dealt with in the reasoner.
+A profiler put 97 % of the time in `Decision_Anticipate`: in every cycle, for every declarative rule, it
+went through **every** concept. The speed-up above makes each of those visits cheap; it does not make them
+fewer. So the time still grows with rules times concepts, and with four or more subjects a property a step
+is still far too slow. Two things remain:
+
+- The visits themselves. Only concepts with a fresh belief can match, a handful in a cycle. Going through
+  those alone needs a list that stays right while the function adds beliefs. Not done.
+- The flood. 400 statements become 2,400 concepts with two subjects a property, and fill all 4,096 with
+  four: compounds derived from the shared terms, which also push out what was observed. Two settings of
+  `Config.h` (the profile can set them for an experiment) cut the time before the speed-up, but not this:
+  with `-DMB_DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS=false` 17 of the 101 strict expectations of ONA's
+  examples fail, with `-DMB_SEMANTIC_INFERENCE_NAL_LEVEL=4` 19, and the concepts fill up all the same.
+
+Maid Brain's observations share terms by nature (many creatures at few places), so both have to be dealt
+with in the reasoner. On the first recording of real play they did not show yet: four or five creatures
+were in her memory, and a question took about a second.
 
 **3. A rule's frequency is not the share of times it held** (`python3 mb/measure_anticipation.py`: "hiss"
 in every round, "blast" after it in some):
@@ -150,8 +159,8 @@ it anticipated has failed to come in time, counted like evidence for it.
 ## What comes next (proposed order)
 
 1. Evidence against a rule only when its anticipation has failed, behind a switch, upstream's way kept.
-2. `Decision_Anticipate`'s declarative pass through the inverted atom index: only concepts that share an
-   atom with a rule's condition can match it.
+2. `Decision_Anticipate`'s declarative pass over the concepts with a fresh belief only (the first half is
+   done: each visit is cheap now).
 3. The flood of derived compounds: which derivations our kind of input needs. To be judged on recorded play.
 4. Held until recorded play shows what matters: questions deriving questions, the reasoner's state in one
    structure (several reasoners in one process), saving and loading, reclaiming names, and a store for
