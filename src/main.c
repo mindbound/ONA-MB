@@ -33,6 +33,27 @@
 #include "Shell.h"
 #include "./NetworkNAR/UDPNAR.h"
 
+//What this binary was built with (values of Config.h that a profile may replace)
+static void Print_Sizes()
+{
+#ifdef NAR_PROFILE_MB
+    puts("profile=MB");
+#else
+    puts("profile=default");
+#endif
+    printf("ATOMS_MAX=%d\n", (int) ATOMS_MAX);
+    printf("atom_bytes=%d\n", (int) sizeof(Atom));
+    printf("CONCEPTS_MAX=%d\n", (int) CONCEPTS_MAX);
+    printf("OPERATIONS_MAX=%d\n", (int) OPERATIONS_MAX);
+    printf("TABLE_SIZE=%d\n", (int) TABLE_SIZE);
+    printf("COMPOUND_TERM_SIZE_MAX=%d\n", (int) COMPOUND_TERM_SIZE_MAX);
+    printf("SEMANTIC_INFERENCE_NAL_LEVEL=%d\n", (int) SEMANTIC_INFERENCE_NAL_LEVEL);
+    printf("DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS=%s\n", DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS ? "true" : "false");
+    printf("implication_bytes=%d\n", (int) sizeof(Implication));
+    printf("concept_bytes=%d\n", (int) sizeof(Concept));
+    printf("concepts_megabytes=%.1f\n", (double) sizeof(Concept) * CONCEPTS_MAX / (1024.0 * 1024.0));
+}
+
 void Process_Args(int argc, char *argv[])
 {
     bool inspectionOnExit = false;
@@ -53,6 +74,11 @@ void Process_Args(int argc, char *argv[])
     }
     if(argc >= 2)
     {
+        if(!strcmp(argv[1],"sizes"))
+        {
+            Print_Sizes();
+            exit(0);
+        }
         NAR_INIT();
         if(!strcmp(argv[1],"NAL_GenerateRuleTable"))
         {
@@ -146,6 +172,7 @@ void Display_Help()
     //puts("NAR bandrobot (starts the band robot example)");
     puts("NAR robot (starts the grid robot example)");
     puts("NAR shell (starts the interactive NAL shell)");
+    puts("NAR sizes (prints the sizes this binary was built with)");
 }
 
 int main(int argc, char *argv[])

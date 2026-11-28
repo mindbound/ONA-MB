@@ -223,4 +223,12 @@
 //Whether declarative inference should happen on events
 #define EVENT_EVENT_DECLARATIVE_INFERENCE false
 
+/*----------*/
+/* Profiles */
+/*----------*/
+//A profile replaces some of the values above, chosen at build time, e.g.: sh build.sh -DNAR_PROFILE_MB
+#ifdef NAR_PROFILE_MB
+#include "ConfigMB.h"
+#endif
+
 #endif
