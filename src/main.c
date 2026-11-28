@@ -49,6 +49,7 @@ static void Print_Sizes()
     printf("COMPOUND_TERM_SIZE_MAX=%d\n", (int) COMPOUND_TERM_SIZE_MAX);
     printf("SEMANTIC_INFERENCE_NAL_LEVEL=%d\n", (int) SEMANTIC_INFERENCE_NAL_LEVEL);
     printf("DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS=%s\n", DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS ? "true" : "false");
+    printf("ANTICIPATION_FAILURE_CONFIDENCE=%g\n", (double) ANTICIPATION_FAILURE_CONFIDENCE_INITIAL);
     printf("implication_bytes=%d\n", (int) sizeof(Implication));
     printf("concept_bytes=%d\n", (int) sizeof(Concept));
     printf("concepts_megabytes=%.1f\n", (double) sizeof(Concept) * CONCEPTS_MAX / (1024.0 * 1024.0));

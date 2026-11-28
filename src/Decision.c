@@ -28,13 +28,14 @@ double CONDITION_THRESHOLD = CONDITION_THRESHOLD_INITIAL;
 double DECISION_THRESHOLD = DECISION_THRESHOLD_INITIAL;
 double ANTICIPATION_THRESHOLD = ANTICIPATION_THRESHOLD_INITIAL;
 double ANTICIPATION_CONFIDENCE = ANTICIPATION_CONFIDENCE_INITIAL;
+double ANTICIPATION_FAILURE_CONFIDENCE = ANTICIPATION_FAILURE_CONFIDENCE_INITIAL;
 double MOTOR_BABBLING_CHANCE = MOTOR_BABBLING_CHANCE_INITIAL;
 int BABBLING_OPS = OPERATIONS_MAX;
 
-static void Decision_AddNegativeConfirmation(Event *precondition, Implication imp, int operationID, Concept *postc)
+static void Decision_AddNegativeConfirmation(Event *precondition, Implication imp, int operationID, Concept *postc, double confidence)
 {
     Implication negative_confirmation = imp;
-    Truth TNew = { .frequency = 0.0, .confidence = ANTICIPATION_CONFIDENCE };
+    Truth TNew = { .frequency = 0.0, .confidence = confidence };
     Truth TPast = Truth_Projection(precondition->truth, 0, round(imp.occurrenceTimeOffset));
     negative_confirmation.truth = Truth_Eternalize(Truth_Induction(TNew, TPast));
     negative_confirmation.stamp = (Stamp) {0}; //precondition->stamp;
@@ -44,6 +45,75 @@ static void Decision_AddNegativeConfirmation(Event *precondition, Implication im
     {
         added->sourceConcept = negative_confirmation.sourceConcept;
         added->sourceConceptId = negative_confirmation.sourceConceptId;
+    }
+}
+
+//An anticipation that waits for its consequence (only with ANTICIPATION_FAILURE_CONFIDENCE > 0):
+//evidence against the implication is added only if the consequence has not come in time.
+typedef struct
+{
+    bool waiting;
+    Event precondition;
+    Implication imp;
+    int operationID;
+    Concept *postc;
+    long postcId;
+    Term consequence;
+    long deadline;
+} AwaitedAnticipation;
+static AwaitedAnticipation awaited[ANTICIPATIONS_PENDING_MAX];
+
+void Decision_ForgetAwaitedAnticipations()
+{
+    for(int i=0; i<ANTICIPATIONS_PENDING_MAX; i++)
+    {
+        awaited[i].waiting = false;
+    }
+}
+
+//Let the anticipation wait; false if there is no room (the caller then does it the other way)
+static bool Decision_AwaitConsequence(Event *precondition, Implication imp, int operationID, Concept *postc, Term consequence)
+{
+    int room = -1;
+    for(int i=0; i<ANTICIPATIONS_PENDING_MAX; i++)
+    {
+        if(!awaited[i].waiting)
+        {
+            if(room < 0)
+            {
+                room = i;
+            }
+        }
+        else
+        if(awaited[i].precondition.occurrenceTime == precondition->occurrenceTime && awaited[i].operationID == operationID && Term_Equal(&awaited[i].imp.term, &imp.term))
+        {
+            return true; //this one waits already (the same event is anticipated from more than once)
+        }
+    }
+    if(room < 0)
+    {
+        return false;
+    }
+    awaited[room] = (AwaitedAnticipation) { .waiting = true, .precondition = *precondition, .imp = imp, .operationID = operationID, .postc = postc, .postcId = postc->id,
+                                            .consequence = consequence, .deadline = precondition->occurrenceTime + EVENT_BELIEF_DISTANCE };
+    return true;
+}
+
+void Decision_JudgeAwaitedAnticipations(long currentTime)
+{
+    for(int i=0; i<ANTICIPATIONS_PENDING_MAX; i++)
+    {
+        AwaitedAnticipation *a = &awaited[i];
+        if(a->waiting && currentTime > a->deadline)
+        {
+            a->waiting = false;
+            Concept *c = Memory_FindConceptByTerm(&a->consequence);
+            bool came = c != NULL && c->belief_spike.type != EVENT_TYPE_DELETED && c->belief_spike.occurrenceTime > a->precondition.occurrenceTime;
+            if(!came && a->postc->id == a->postcId) //and the concept the implication is in is still that concept
+            {
+                Decision_AddNegativeConfirmation(&a->precondition, a->imp, a->operationID, a->postc, ANTICIPATION_FAILURE_CONFIDENCE);
+            }
+        }
     }
 }
 
@@ -257,7 +327,7 @@ void Decision_Execute(long currentTime, Decision *decision)
                 Concept *postc = Memory_Conceptualize(&postcondition, currentTime);
                 if(postc != NULL)
                 {
-                    Decision_AddNegativeConfirmation(decision->reason, decision->missing_specific_implication, decision->operationID[i], postc);
+                    Decision_AddNegativeConfirmation(decision->reason, decision->missing_specific_implication, decision->operationID[i], postc, ANTICIPATION_CONFIDENCE);
                 }
             }
         }
@@ -695,11 +765,25 @@ void Decision_Anticipate(int operationID, Term opTerm, bool declarative, long cu
                                 HANDLE_NEGATION:
                                 negation = true;
                                 HANDLE_NONEGATION:
-                                if(subsevent.success && (Narsese_copulaEquals(imp.term.atoms[0], IMPLICATION) || Truth_Expectation(resultevent.truth) > ANTICIPATION_THRESHOLD || (resultevent.truth.confidence < SUBSUMPTION_CONFIDENCE_THRESHOLD && resultevent.truth.frequency == 0.0))) //also allow for failing derived implications to subsume
+                                if(subsevent.success && (Narsese_copulaEquals(imp.term.atoms[0], IMPLICATION) || Truth_Expectation(resultevent.truth) > ANTICIPATION_THRESHOLD || (resultevent.truth.confidence < SUBSUMPTION_CONFIDENCE_THRESHOLD && resultevent.truth.frequency == 0.0) || ANTICIPATION_FAILURE_CONFIDENCE > 0.0)) //also allow for failing derived implications to subsume; when waiting for consequences, failures count whatever is expected, as successes do
                                 {
                                     if(Narsese_copulaEquals(imp.term.atoms[0], TEMPORAL_IMPLICATION))
                                     {
-                                        Decision_AddNegativeConfirmation(prec_event, imp, operationID, postc);
+                                        bool waits = false;
+                                        if(ANTICIPATION_FAILURE_CONFIDENCE > 0.0) //the consequence gets its time to come, if it is a definite one
+                                        {
+                                            bool definite;
+                                            Term consequence = Variable_ApplySubstitute(resultevent.term, subsevent, &definite);
+                                            if(definite && additionalSubstEvent.success)
+                                            {
+                                                consequence = Variable_ApplySubstitute(consequence, additionalSubstEvent, &definite);
+                                            }
+                                            waits = definite && !Variable_hasVariable(&consequence, true, true, true) && Decision_AwaitConsequence(prec_event, imp, operationID, postc, consequence);
+                                        }
+                                        if(!waits)
+                                        {
+                                            Decision_AddNegativeConfirmation(prec_event, imp, operationID, postc, ANTICIPATION_CONFIDENCE);
+                                        }
                                     }
                                 }
                                 bool success2eternal, success2event;

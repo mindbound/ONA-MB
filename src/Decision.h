@@ -60,6 +60,7 @@ extern double CONDITION_THRESHOLD;
 extern double DECISION_THRESHOLD;
 extern double ANTICIPATION_THRESHOLD;
 extern double ANTICIPATION_CONFIDENCE;
+extern double ANTICIPATION_FAILURE_CONFIDENCE;
 extern double MOTOR_BABBLING_CHANCE;
 extern int BABBLING_OPS;
 
@@ -86,6 +87,10 @@ typedef struct
 void Decision_Execute(long currentTime, Decision *decision);
 //assumption of failure, also works for "do nothing operator"
 void Decision_Anticipate(int operationID, Term op_term, bool declarative, long currentTime);
+//Judge the anticipations that have waited long enough for their consequence (see ANTICIPATION_FAILURE_CONFIDENCE)
+void Decision_JudgeAwaitedAnticipations(long currentTime);
+//Forget the anticipations that wait
+void Decision_ForgetAwaitedAnticipations();
 //NAR decision making rule applying when goal is an operation
 Decision Decision_Suggest(Concept *goalconcept, Event *goal, long currentTime);
 //Better decision pair:

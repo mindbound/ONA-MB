@@ -110,6 +110,11 @@ int Shell_ProcessInput(char *line)
             sscanf(&line[strlen("*anticipationconfidence=")], "%lf", &ANTICIPATION_CONFIDENCE);
         }
         else
+        if(!strncmp("*anticipationfailureconfidence=", line, strlen("*anticipationfailureconfidence=")))
+        {
+            sscanf(&line[strlen("*anticipationfailureconfidence=")], "%lf", &ANTICIPATION_FAILURE_CONFIDENCE);
+        }
+        else
         if(!strncmp("*decisionthreshold=", line, strlen("*decisionthreshold=")))
         {
             sscanf(&line[strlen("*decisionthreshold=")], "%lf", &DECISION_THRESHOLD);

@@ -50,6 +50,7 @@ void Cycle_INIT()
     conceptProcessID = 0;
     conceptProcessID2 = 0;
     conceptProcessID3 = 0;
+    Decision_ForgetAwaitedAnticipations();
 }
 
 //doing inference within the matched concept, returning whether decisionMaking should continue
@@ -1106,6 +1107,8 @@ void Cycle_Perform(long currentTime)
     Cycle_PopEvents(selectedBeliefs, selectedBeliefsPriority, &beliefsSelectedCnt, &cycling_belief_events, BELIEF_EVENT_SELECTIONS);
     //2a. Process incoming belief events from FIFO, building implications utilizing input sequences
     Cycle_ProcessBeliefEvents(currentTime);
+    //2a'. Evidence against the implications whose anticipated consequence has not come (if set to wait for it)
+    Decision_JudgeAwaitedAnticipations(currentTime);
     //2c. Declarative inference new way in each cycle
     if(DECLARATIVE_IMPLICATIONS_CYCLE_PROCESS)
     {

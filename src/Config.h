@@ -32,6 +32,11 @@
 #define ANTICIPATION_THRESHOLD_INITIAL 0.501
 //Confidence of anticipation failures
 #define ANTICIPATION_CONFIDENCE_INITIAL 0.01
+//Confidence of the evidence against a temporal implication whose anticipated consequence did not come in time.
+//0: no waiting, the line above applies (a little evidence against at every anticipation, also those that come true)
+#define ANTICIPATION_FAILURE_CONFIDENCE_INITIAL 0.0
+//How many anticipations can wait for their consequence at once
+#define ANTICIPATIONS_PENDING_MAX 128
 //Anticipate for concrete yet unexperienced outcomes derived from generals
 #define ANTICIPATE_FOR_NOT_EXISTING_SPECIFIC_TEMPORAL_IMPLICATION true
 //Use top-k implication links only (the others can grow / accumulate evidence)

@@ -98,6 +98,9 @@ What it showed (2026-11-28):
   concepts that a glance at the constants rules out. Now the age is checked first and the constants before
   unifying. Nothing else changes: the output of all 57 examples is the same as before, for upstream's sizes
   and for the profile's. ONA's long example takes 3.5 s instead of 40.5 s; all 57 take 54 s instead of 85 s.
+- **Evidence against a rule only when its anticipation failed** (`Decision.c`, `Decision.h`, `Cycle.c`,
+  `Shell.c`, two values in `Config.h`): the runtime setting `*anticipationfailureconfidence=`, off by default.
+  See point 3 below.
 - `Config.h`: the profile's include at its end. `ConfigMB.h`: the profile.
 - `main.c`: the `sizes` argument.
 - `mb/`: this file, `check.py`, `measure_steps.py`, `measure_anticipation.py`.
@@ -147,18 +150,47 @@ in every round, "blast" after it in some):
 | 1 of 4 | 0.25 | 0.95 | 0.66 | 0.45 | 0.50 |
 | 5 of 20 | 0.25 | 0.94 | 0.61 | 0.48 | 0.50 |
 
-The columns are values of `*anticipationconfidence`, the setting ONA already has for how much a failed
+The columns are values of `*anticipationconfidence`, the setting ONA has for how much a failed
 anticipation weighs. ONA adds the evidence against a rule at every anticipation, also at the ones that then
 come true, and keeps it tiny (0.01) so that the evidence for a rule outweighs it about ninety to one. So at
 the default a rule that held once in four rounds has frequency 0.95, and raising the setting pulls every
 rule to 0.5, the rule that always held included. No value gives the share. For ONA's own purpose (choosing
 what to do, while still trying things out) that is a workable design. For beliefs she is to voice, and for
-statistics a planner is to trust, the frequency should be the share: evidence against a rule only when what
-it anticipated has failed to come in time, counted like evidence for it.
+statistics a planner is to trust, the frequency should be the share.
+
+**ONA-MB can do that now: `*anticipationfailureconfidence=0.9`** (0, the default, is upstream's way). An
+anticipation then waits for its consequence: evidence against the rule is added only if the consequence has
+not come within `EVENT_BELIEF_DISTANCE` cycles of the condition, with the given confidence, and whatever
+the rule's expectation was (successes count whatever it was, too). The same rounds:
+
+| Blast followed | Share | Upstream's way | Waiting, 0.9 |
+|---|---|---|---|
+| 4 of 4 | 1.00 | 0.98 | 1.00 |
+| 3 of 4 | 0.75 | 0.97 | 0.75 |
+| 2 of 4 | 0.50 | 0.97 | 0.50 |
+| 1 of 4 | 0.25 | 0.95 | 0.25 |
+| 5 of 20 | 0.25 | 0.94 | 0.25 |
+| 15 of 20 | 0.75 | 0.97 | 0.75 |
+
+The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 after 20). What to know:
+
+- With the setting at 0 nothing changes: the default build gives upstream's output on 57 of 57 examples.
+- With it at 0.9 for everything (`-DMB_ANTICIPATION_FAILURE_CONFIDENCE=0.9`, the profile's sizes, 10
+  operations), ONA's own tests pass and 98 of the 101 strict expectations are met. Two of the three unmet
+  ones expect upstream's truth value of a learned rule (`preferspecific.nal`, `school.nal`). The third is a
+  different action taken (`avoid2.nal`): stronger evidence against changes what it chooses to do. So this
+  is a setting for a reasoner that observes; for one that acts it needs a look of its own.
+- Rounds in which the condition came and the consequence did not, before the rule was ever formed, are not
+  counted against it: there was no rule yet to anticipate with. Four such rounds and then four in which the
+  blast followed give 1.00.
+- It waits only for a definite consequence (no variables left) and for at most 128 anticipations at once;
+  otherwise upstream's way is taken for that one.
+- The profile leaves it off for now; switch it on per run until it has been through recorded play.
 
 ## What comes next (proposed order)
 
-1. Evidence against a rule only when its anticipation has failed, behind a switch, upstream's way kept.
+1. Done: evidence against a rule only when its anticipation has failed (`*anticipationfailureconfidence`).
+   To do: run it on recorded play, then decide whether the profile sets it.
 2. `Decision_Anticipate`'s declarative pass over the concepts with a fresh belief only (the first half is
    done: each visit is cheap now).
 3. The flood of derived compounds: which derivations our kind of input needs. To be judged on recorded play.
