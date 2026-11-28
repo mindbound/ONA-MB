@@ -105,7 +105,7 @@ What it showed (2026-11-28):
   See point 3 below.
 - `Config.h`: the profile's include at its end. `ConfigMB.h`: the profile.
 - `main.c`: the `sizes` argument.
-- `mb/`: this file, `check.py`, `measure_steps.py`, `measure_anticipation.py`.
+- `mb/`: this file, `check.py`, `measure_steps.py`, `measure_anticipation.py`, `measure_survival.py`.
 
 ## What the measurements say about using ONA for Maid Brain
 
@@ -196,13 +196,18 @@ The confidence then grows with the number of rounds alone (0.41 after 4, 0.78 af
 1. Done: evidence against a rule only when its anticipation has failed (`*anticipationfailureconfidence`).
    To do: run it on recorded play, then decide whether the profile sets it.
 2. Done: `Decision_Anticipate`'s declarative pass goes through the concepts with a recent belief only.
-3. The flood of derived compounds: which derivations our kind of input needs. A first look: 40 statements
-   (ten properties, four subjects each) become 2,040 concepts. Apart from the 40, they are sets of the
-   subjects that share a property (`<{a1 a2} --> [b]>` and sets of sets), conjunctions of the statements
+3. The flood of derived compounds. A first look: 40 statements (ten properties, four subjects each) become
+   2,040 concepts. Apart from the 40, they are sets of the subjects that share a property
+   (`<{a1 a2} --> [b]>` and sets of sets), conjunctions of the statements
    (`(<{a1} --> [b]> && <{a2} --> [b]>)`), and inheritance and similarity between the subjects and between
-   them and those sets (`<{a1} --> {a2}>`, `<{a1} <-> {a2}>`). Of these only the similarity between two
-   subjects is what "who made that sound" uses. Next: switches for groups of rules in `NAL.h`, and what each
-   costs in ONA's examples and gives on recorded play.
+   them and those sets (`<{a1} --> {a2}>`, `<{a1} <-> {a2}>`).
+   **No derivation is to be switched off for it** (the lead, 2026-11-28: what looks useless for "who made
+   that sound" may be what another question needs). And there is no need to: the flood does not push out
+   what was observed. After 2,000 statements with four subjects a property, in a memory of 4,096 concepts
+   that is full, every one of the 2,000 is still answered, the oldest included
+   (`python3 mb/measure_survival.py`): ONA forgets what it derived first. So the flood costs time (see
+   point 2) and fills the memory, and what to work on is how much is derived in a cycle and in what order,
+   not which rules exist. To be judged on recorded play.
 4. Held until recorded play shows what matters: questions deriving questions, the reasoner's state in one
    structure (several reasoners in one process), saving and loading, reclaiming names, and a store for
    implications that takes memory only for what is used.
